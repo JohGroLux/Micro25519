@@ -62,6 +62,8 @@
 #define aw05 s7
 #define aw06 s8
 #define aw07 s9
+// Register `cryw` holds a carry for doubling operation
+#define cryw s2
 // Registers `rw00` to `rw15` hold words of the product
 #define rw00 s10
 #define rw01 s11
@@ -152,62 +154,65 @@
 
 
 // The macro DASQ_V1 doubles the word `rhi` and adds the result to the upper
-// half of the square of the word `aiw`. The triple-length result is put in the
-// three registers `rex:rhi:rlo`.
+// half of the square of the word `aiw`. The two lower words of the triple-
+// length result is put in the `rhi:rlo` register-pair and the higher word in
+// the outgoing carry `cow`.
 
-.macro DASQ_V1 rex:req, rhi:req, rlo:req, aiw:req
+.macro DASQ_V1 cow:req, rhi:req, rlo:req, aiw:req
     mul     \rlo, \aiw, \aiw
-    add     tmp0, \rhi, \rhi
-    sltu    \rex, tmp0, \rhi
-    mulhu   \rhi, \aiw, \aiw
+    mulhu   tmp0, \aiw, \aiw
+    srli    \cow, \rhi, 31
+    slli    \rhi, \rhi, 1
     add     \rhi, \rhi, tmp0
     sltu    tmp0, \rhi, tmp0
-    add     \rex, \rex, tmp0
+    add     \cow, \cow, tmp0
 .endm
 
 
 // The macro DASQ_V2 doubles the double-length word `rhi:rlo` and adds the
 // result along with the incoming carry `ciw` to the square of the word `aiw`.
-// The triple-length result is put in the three registers `rex:rhi:rlo`.
+// The two lower words of the triple-length result is put in the `rhi:rlo`
+// register-pair and the higher word in the outgoing carry `cow`.
+// NOTE: Register `cow` is (generally) the same as register `ciw`.
 
-.macro DASQ_V2 rex:req, rhi:req, rlo:req, aiw:req, ciw:req
-    add     tmp0, \rlo, \rlo
-    sltu    \rlo, tmp0, \rlo
-    add     tmp0, tmp0, \ciw
-    sltu    \rex, tmp0, \ciw
-    add     \rex, \rex, \rlo
-    mul     \rlo, \aiw, \aiw
-    add     \rlo, \rlo, tmp0
-    sltu    tmp0, \rlo, tmp0
-    add     \rex, \rex, tmp0
-    add     tmp0, \rhi, \rhi
-    sltu    \rhi, tmp0, \rhi
-    add     tmp0, tmp0, \rex
-    sltu    \rex, tmp0, \rex
-    add     \rex, \rex, \rhi
-    mulhu   \rhi, \aiw, \aiw
+.macro DASQ_V2 cow:req, rhi:req, rlo:req, aiw:req, ciw:req
+    mulhu   tmp0, \aiw, \aiw
+    srli    tmp1, \rlo, 31
+    slli    \rlo, \rlo, 1
+    add     tmp0, tmp0, tmp1
+    srli    tmp1, \rhi, 31
+    slli    \rhi, \rhi, 1
+    add     \rlo, \rlo, \ciw
+    sltu    \cow, \rlo, \ciw
+    add     \rhi, \rhi, \cow
+    mul     \cow, \aiw, \aiw
     add     \rhi, \rhi, tmp0
     sltu    tmp0, \rhi, tmp0
-    add     \rex, \rex, tmp0
+    add     tmp1, tmp1, tmp0
+    add     \rlo, \rlo, \cow
+    sltu    tmp0, \rlo, \cow
+    add     \rhi, \rhi, tmp0
+    sltu    \cow, \rhi, tmp0
+    add     \cow, \cow, tmp1
 .endm
 
 
 // The macro DASQ_V3 doubles the word `rlo` and adds the result along with the
-// incoming carry `ciw` to the square of the word `aiw`. The result, which is
-// at most 64 bit long, is put in the `rhi`:`rlo` register-pair.
+// incoming carry `ciw` to the square of the word `aiw`. The double-length
+// result is put in the `rhi:rlo` register-pair.
 
 .macro DASQ_V3 rhi:req, rlo:req, aiw:req, ciw:req
-    add     tmp0, \rlo, \rlo
-    sltu    \rlo, tmp0, \rlo
-    add     tmp0, tmp0, \ciw
-    sltu    \ciw, tmp0, \ciw
-    add     \ciw, \ciw, \rlo
-    mul     \rlo, \aiw, \aiw
+    mul     tmp0, \aiw, \aiw
+    mulhu   \rhi, \aiw, \aiw
+    srli    tmp1, \rlo, 31
+    slli    \rlo, \rlo, 1
+    add     \rhi, \rhi, tmp1
     add     \rlo, \rlo, tmp0
     sltu    tmp0, \rlo, tmp0
-    add     \ciw, \ciw, tmp0
-    mulhu   \rhi, \aiw, \aiw
-    add     \rhi, \rhi, \ciw
+    add     \rhi, \rhi, tmp0
+    add     \rlo, \rlo, \ciw
+    sltu    tmp0, \rlo, tmp0
+    add     \rhi, \rhi, tmp0
 .endm
 
 
@@ -370,14 +375,14 @@
 // result are put in `rw00`-`rw15`.
 
 .macro DBADDSQ
-    DASQ_V1 tmp1, rw01, rw00, aw00
-    DASQ_V2 tmp1, rw03, rw02, aw01, tmp1
-    DASQ_V2 tmp1, rw05, rw04, aw02, tmp1
-    DASQ_V2 tmp1, rw07, rw06, aw03, tmp1
-    DASQ_V2 tmp1, rw09, rw08, aw04, tmp1
-    DASQ_V2 tmp1, rw11, rw10, aw05, tmp1
-    DASQ_V2 tmp1, rw13, rw12, aw06, tmp1
-    DASQ_V3 rw15, rw14, aw07, tmp1
+    DASQ_V1 cryw, rw01, rw00, aw00
+    DASQ_V2 cryw, rw03, rw02, aw01, cryw
+    DASQ_V2 cryw, rw05, rw04, aw02, cryw
+    DASQ_V2 cryw, rw07, rw06, aw03, cryw
+    DASQ_V2 cryw, rw09, rw08, aw04, cryw
+    DASQ_V2 cryw, rw11, rw10, aw05, cryw
+    DASQ_V2 cryw, rw13, rw12, aw06, cryw
+    DASQ_V3 rw15, rw14, aw07, cryw
 .endm
 
 

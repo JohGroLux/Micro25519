@@ -131,8 +131,8 @@
     and     mask, mask, rcon
     slli    rcon, rcon, 1
     slli    \msw, \dlo, 1
-    mulhu   \rhi, \dhi, rcon
     mul     \rlo, \dhi, rcon
+    mulhu   \rhi, \dhi, rcon
     add     \rlo, \rlo, mask
     sltu    mask, \rlo, mask
     add     \rhi, \rhi, mask

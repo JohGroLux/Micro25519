@@ -123,7 +123,7 @@
 // the upper part, after subtraction of 4, is multiplied by the constant $c$
 // (in register `rcon`) and the single-word product (which can be negative) is
 // put in `rhi`.
-// NOTE: the bit-length of `dhi` can be up to $32 - \log_2(c) - 1$, e.g., for
+// NOTE: The bit-length of `dhi` can be up to $32 - \log_2(c) - 1$, e.g., for
 // $c = 19$, `dhi` can be up to 26 bits long.
 
 .macro MULHIXC rhi:req, rlo:req, dhi:req, dlo:req

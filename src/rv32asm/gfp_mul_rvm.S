@@ -170,7 +170,8 @@
 // word (held in `bw0j`) and puts the 9-word product in `p0w`-`p8w`. This macro
 // corresponds to the operation $r = a \cdot b_0$ performed by the very first
 // iteration of the outer loop of the operand-scanning method. The word $b_0$
-// of the multiplier is loaded to `bjw` via base-address `bptr` and offset `j`.
+// of the multiplier is loaded to `bw0j` via base-address `bptr` and offset
+// `j`.
 
 .macro MROW_V1 p8w:req, p7w:req, p6w:req, p5w:req, p4w:req, p3w:req, p2w:req, \
                p1w:req, p0w:req, j:req
@@ -191,7 +192,7 @@
 // This macro corresponds to the operation $r = r + a \cdot b_j \cdot 2^{32j}$
 // for $1 \leq j < 8$ performed by the seven last iterations of the outer loop
 // of the operand-scanning method. The word $b_j$ of the multiplier is loaded
-// to `bjw` via base address `bptr` and offset `j`. The word `p8w` is used for
+// to `bw0j` via base address `bptr` and offset `j`. The word `p8w` is used for
 // temporary results.
 
 .macro MROW_V2 p8w:req, p7w:req, p6w:req, p5w:req, p4w:req, p3w:req, p2w:req, \
