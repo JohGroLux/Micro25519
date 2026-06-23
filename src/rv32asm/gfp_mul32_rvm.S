@@ -89,7 +89,7 @@
 // The macro `MADD_V1` multiplies the word `aiw` by `bjw` and puts the product
 // in the `rhi:rlo` register-pair (i.e., this macro performs a multiply-add
 // operation where 0 is added to the product, i.e., a normal multiplication).
-// NOTE: Registers `rhi` and `rlo` have to be different from `aiw` and `bjw`.
+// NOTE: Register `rlo` has to be different from `aiw` and `bjw`.
 
 .macro MADD_V1 rhi:req, rlo:req, aiw:req, bjw:req
     mul     \rlo, \aiw, \bjw
@@ -100,7 +100,6 @@
 // The macro `MADD_V2` multiplies the word `aiw` by `bjw` and adds the word
 // `c0w` to the product. The double-length result is put in the `rhi:rlo`
 // register-pair.
-// NOTE: Registers `rhi` and `rlo` have to be different from `aiw` and `bjw`.
 // NOTE: Register `c0w` is (generally) the same as register `rlo`.
 
 .macro MADD_V2 rhi:req, rlo:req, aiw:req, bjw:req, c0w:req
@@ -121,7 +120,7 @@
 // 31-bit lower part and a 33-bit upper part. The lower part is put in `msw`,
 // while the upper part is multiplied by the constant $c$ (in register `rcon`)
 // and the double-length product is put in `rhi:rlo`.
-// NOTE: Registers `rhi` and `rlo` have to be different from `aiw` and `bjw`.
+// NOTE: Register `rlo` has to be different from `dhi`.
 // NOTE: Register `msw` is (generally) the same as register `dlo`.
 
 .macro MULHIXC rhi:req, rlo:req, msw:req, dhi:req, dlo:req
@@ -172,11 +171,9 @@
 // The macro `MULROW1` multiplies the 8-word operand `aw00`-`aw07` by a single
 // word (held in `bw00`) and puts the 9-word product in `p0w`-`p8w`. This macro
 // corresponds to the operation $r = a \cdot b_0$ performed by the very first
-// iteration of the outer loop of the operand-scanning method. The word $b_0$
-// of the multiplier is loaded to `bw00` via base-address `bptr` and offset 0.
+// iteration of the outer loop of the operand-scanning method.
 
 .macro MULROW1
-    lw      bw00, 0(bptr)
     MADD_V1 rw01, rw00, aw00, bw00
     MADD_V2 rw02, rw01, aw01, bw00, rw01
     MADD_V2 rw03, rw02, aw02, bw00, rw02
@@ -220,6 +217,14 @@
 .endm
 
 
+// The macro `LDW_OPB` loads the single word of array `b` from RAM and puts it
+// in register `bw00`.
+
+.macro LDW_OPB
+    lw      bw00, 0(bptr)
+.endm
+
+
 // The macro `STM_RES` stores the eight result-words, which are in registers
 // `rw00`-`rw07`, to array `r` in RAM.
 
@@ -252,6 +257,7 @@
 .type gfp_mul32_asm,%function
 // .balign 8
 gfp_mul32_asm:
+    LDW_OPB             // load the single word of array `b` from RAM
     LDM_OPA             // load the eight words of array `a` from RAM
     MULROW1             // row-wise multiplication R = A*b[0]
     MODREDP             // modular reduction: Rlo = (Rlo + Rhi*2*c) mod p
