@@ -26,7 +26,7 @@
 ;; ------------
 ;; The function `mpi_shr_asm` computes the 1-bit right-shift $r = a >> 1$ of a
 ;; multi-precision integer $a$. Operands $a$, as well as the result `r`, have a
-;; length of `len` words. The right-shift is a logical shift operations, which
+;; length of `len` words. The right-shift is a logical shift operation, which
 ;; means the MSB of result-word `r[len-1]` is always 0.
 ;;
 ;; Parameters:

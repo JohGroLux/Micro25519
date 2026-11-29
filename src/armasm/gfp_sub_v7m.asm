@@ -162,7 +162,7 @@ ZRS SETS "r10,r11,r12,r14"
 ;; added to the difference. If this addition does not generate a carry (which
 ;; means the obtained sum is still negative), then $2c = 38$ is subtracted from
 ;; the least-significant sum-word. This final subtraction can never generate a
-;; a borrow into the higher sum-words.
+;; borrow into the higher sum-words.
     
     ALIGN 16
 gfp_sub_asm FUNCTION

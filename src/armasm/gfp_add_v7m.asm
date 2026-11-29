@@ -146,12 +146,12 @@ ZRS SETS "r10,r11,r12,r14"
     
 ;; The macro `MULHIXC` extracts the MSB from word `dlo`, combines it with the
 ;; LSB of `dhi`, and multiplies the resulting 2-bit integer by the constant `c`
-;; (in register `rcon`). The producst is put in `rhi` and the lower 31 bits of
-;; `dlo` are put in `rlo`.
+;; (in `rcon`). The product is put in `rhi` and the lower 31 bits of `dlo` are
+;; put in `rlo`.
     
     MACRO 
     MULHIXC $rhi, $rlo, $dhi, $dlo
-	ands    $rhi, $dhi, #1
+    ands    $rhi, $dhi, #1
     lsls    $rlo, $dlo, #1
     adcs    $rhi, $rhi, $rhi
     lsrs    $rlo, $rlo, #1

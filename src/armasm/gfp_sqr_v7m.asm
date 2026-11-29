@@ -664,15 +664,15 @@ SQR128 PROC                         ;; 203 cycles (incl function call)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     
     
-;; This implementation of prime-field multiplication is based on the "refined
+;; This implementation of prime-field squaring is based on the "refined
 ;; subtractive" variant of Karatsuba's algorithm and includes a fast reduction
 ;; modulo $p = 2^{255} - 19$. It is aimed at high speed, which means the loops
-;; of the half-length multiplication, which is implemented according to the
-;; operand-scanning method, are fully unrolled. Each word of the operand-arrays
-;; of the half-length multiplication is loaded from RAM exactly once, and each
-;; word of the result-array is stored to RAM exactly once. However, in order to
-;; prevent large code size, the half-length multiplication is implemented as a
-;; function and not as a macro.
+;; of the half-length squarings, which is implemented according to the operand-
+;; scanning method, are fully unrolled. Each word of the operand-arrays of the
+;; half-length multiplication is loaded from RAM exactly once, and each word of
+;; the result-array is stored to RAM exactly once. However, in order to prevent
+;; large code size, the half-length multiplication is implemented as a function
+;; and not as a macro.
     
     ALIGN 16
 gfp_sqr_asm FUNCTION

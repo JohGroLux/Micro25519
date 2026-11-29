@@ -142,7 +142,7 @@ YRS SETS "r6,r7,r8,r9"
     ALIGN 16
 gfp_hlv_asm FUNCTION
     EXPORT gfp_hlv_asm
-    push    {r4-r10}                ;; push 9 registers on the stack
+    push    {r4-r10}                ;; push 7 registers on the stack
     FRAME   PUSH 28                 ;; ARMASM directive for stack analysis
     ldmia   aptr, {$XRS, $YRS}      ;; load all 8 words a[0-7] from array `a`
     movs    rcon, #(-CONSTC)        ;; set `rcon` to the LSW of p: 0xFFFFFF
@@ -153,7 +153,7 @@ gfp_hlv_asm FUNCTION
     SHRC128 $YRS, $YRS              ;; 1-bit r-shift of HI-w of sum (via carry)
     SHRC128 $XRS, $XRS              ;; 1-bit r-shift of LO-w of sum (via carry)
     stmia   rptr, {$XRS, $YRS}      ;; store words of result in r[0-7]
-    pop     {r4-r10}                ;; pop 9 registers from the stack
+    pop     {r4-r10}                ;; pop 7 registers from the stack
     FRAME   POP 28                  ;; ARMASM directive for stack analysis
     bx      lr                      ;; return control flow to caller
     ENDFUNC
