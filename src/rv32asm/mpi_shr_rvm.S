@@ -53,7 +53,7 @@
 #define len a2
 // Register `tmp` holds a temporary/intermediate result
 #define tmp a3
-// Registers `dif` and `bor` hold difference and borrow
+// Registers `cur` and `old` hold current and old words
 #define cur a4
 #define old a5
 // Register `rval` holds the return value (LSB of a[0])
@@ -78,13 +78,12 @@
 // .balign 8
 mpi_shr_asm:
     lw      old, 0(aptr)
-    addi    aptr, aptr, 4
     addi    len, len, -1
     andi    rval, old, 1
     srli    old, old, 1
     beqz    len, .LTERM
 .LLOOP:
-    lw      cur, 0(aptr)
+    lw      cur, 4(aptr)
     addi    aptr, aptr, 4
     addi    len, len, -1
     slli    tmp, cur, 31

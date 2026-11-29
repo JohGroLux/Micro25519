@@ -22,7 +22,7 @@ The table below summarizes the execution time and (binary) code size of each of 
 | Cond. negation in $F_p$ (`gfp_cneg`) |    86 cycles  |  192 bytes    |  153 cycles   | 124 bytes     |
 | Halving in $F_p$ (`gfp_hlv`)         |   115 cycles  |  200 bytes    |  219 cycles   | 128 bytes     |
 | MPI subtraction (`mpi_sub`)          |   132 cycles  |   48 bytes    |  140 cycles   |  58 bytes     |
-| MPI 1-bit right-shift (`mpi_shr`)    |    95 cycles  |   42 bytes    |  103 cycles   |  68 bytes     |
+| MPI 1-bit right-shift (`mpi_shr`)    |    94 cycles  |   40 bytes    |  103 cycles   |  68 bytes     |
 
 The Assembly functions for field-arithmetic are roughly twice as fast as their C counterparts, but also larger in terms of code size, especially the multiplication and squaring. These relatively significant differences can be explained by the fact that the RISC-V Assembly code has been optimized primarily for high speed (e.g., all loops are fully unrolled), whereas the C functions aim for a trade-off between execution time and code size, which means they are implemented with "rolled" loops. On the other hand, the difference between Assembly and C is much smaller for the two MPI arithmetic functions. The Assembly implementations of these functions are generic in the sense that they support different operand lengths (determined by the parameter `len`), which makes them very similar to their C counterparts.
 
