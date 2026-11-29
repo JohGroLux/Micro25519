@@ -115,7 +115,7 @@ ZRS SETS "r10,r11,r12,r14"
     MEND
     
     
-;; The macro `CSPL128` adds either the two's complement of a 128-bit operand or
+;; The macro `CSPH128` adds either the two's complement of a 128-bit operand or
 ;; the actual 128-bit operand to the 128-bit higher half of $4p = 2^257 - 76$,
 ;; depending on the value of the bit-mask `msk`: $C = HI128(4p) + INV(a) + 1$
 ;; if $msk = 0xFFFFFFFF$ and $C = LO128(4p) + a$ if `mask` is 0.
@@ -167,8 +167,8 @@ ZRS SETS "r10,r11,r12,r14"
     
 ;; The macro `MULHIXC` extracts the MSB from word `dlo`, shifts it together
 ;; with `dhi` into `rhi`, and multiplies the resulting 3-bit integer by the
-;; constant `c` (in register `rcon`). The producst is put in `rhi` and the
-;; lower 31 bits of `din` are put in `rlo`.
+;; constant `c` (in `rcon`). The product is put in `rhi` and the lower 31 bits
+;; of `din` are put in `rlo`.
     
     MACRO 
     MULHIXC $rhi, $rlo, $dhi, $dlo
@@ -213,7 +213,7 @@ gfp_cneg_asm FUNCTION
     movs    rcon, #CONSTC           ;; set `rcon` to constant c = 19
     MULHIXC rw08, rw07, rw08, rw07  ;; rw08 = 3MSB(sum)*c; rw07 = rw07 mod 2^31
     ADDW128 $XRS, $XRS, rw08        ;; add `rw08` to LO-words of sum
-    ADCW128 $XRS, $XRS, #0          ;; propagate carry into HI-words of sum
+    ADCW128 $YRS, $YRS, #0          ;; propagate carry into HI-words of sum
     stmia   rptr, {$XRS, $YRS}      ;; store words of result in r[0-7]
     pop     {r4-r11}                ;; pop 8 registers from the stack
     FRAME   POP 32                  ;; ARMASM directive for stack analysis
