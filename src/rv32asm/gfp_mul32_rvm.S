@@ -1,5 +1,5 @@
 ///////////////////////////////////////////////////////////////////////////////
-// gfp_mul32_rvm.S: Multiplication by 32-bit Integer Mod a 255-bit PM Prime. //
+// gfp_mul32_rvm.S: 32-bit Word Multiplication Modulo a 255-bit PM Prime.    //
 // This file is part of Micro25519, a lightweight implementation of X25519   //
 // key exchange and Ed25519 signatures for 8/16/32-bit microcontrollers.     //
 // Version 1.0.0 (13-06-25), see <http://github.com/johgrolux/> for updates. //
@@ -88,7 +88,8 @@
 
 // The macro `MADD_V1` multiplies the word `aiw` by `bjw` and puts the product
 // in the `rhi:rlo` register-pair (i.e., this macro performs a multiply-add
-// operation where 0 is added to the product, i.e., a normal multiplication).
+// operation with 0 being added to the product, which is just a conventional
+// multiplication).
 // NOTE: Register `rlo` has to be different from `aiw` and `bjw`.
 
 .macro MADD_V1 rhi:req, rlo:req, aiw:req, bjw:req

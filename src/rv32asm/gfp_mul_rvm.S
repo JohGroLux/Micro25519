@@ -93,7 +93,8 @@
 
 // The macro `MADD_V1` multiplies the word `aiw` by `bjw` and puts the product
 // in the `rhi:rlo` register-pair (i.e., this macro performs a multiply-add
-// operation where 0 is added to the product, i.e., a normal multiplication).
+// operation with 0 being added to the product, which is just a conventional
+// multiplication).
 // NOTE: Register `rlo` has to be different from `aiw` and `bjw`.
 
 .macro MADD_V1 rhi:req, rlo:req, aiw:req, bjw:req
@@ -222,8 +223,8 @@
 // The macro `MROW_V2` multiplies the 8-word operand `aw00`-`aw07` by a single
 // word (held in `bw0j`) and adds the 9-word product to operand `p0w`-`p8w`.
 // This macro corresponds to the operation $r = r + a \cdot b_j \cdot 2^{32j}$
-// for $1 \leq j < 8$ performed by the seven last iterations of the outer loop
-// of the operand-scanning method. The word $b_j$ of operand $b$ is loaded to
+// for $1 \leq j < 7$ performed by the middle iterations of the outer loop of
+// the operand-scanning method. The word $b_j$ of operand $b$ is loaded to
 // `bw0j` via base-address `bptr` and offset `j` (macro `MADD_V5`).
 // NOTE: The word $b_j$ is actually used in the multiplication of the next row
 // but loaded here to prevent a pipeline stall.
@@ -242,8 +243,10 @@
 .endm
 
 
-// The macro `MROW_V3` is basically the same as `MROW_V2`, but does not include
-// the loading of a word of the multiplier-operand $b$.
+// The macro `MROW_V3` is very similar to `MROW_V2`, but does not include the
+// loading of a word of operand $b$. This macro corresponds to the operation
+// $r = r + a \cdot b_7 \cdot 2^{224}$ performed by the very last iteration of
+// the outer loop of the operand-scanning method.
 
 .macro MROW_V3 p8w:req, p7w:req, p6w:req, p5w:req, p4w:req, p3w:req, p2w:req, \
                p1w:req, p0w:req
@@ -266,9 +269,9 @@
 // The macro `MULROWS` multiplies the 8-word operand $a$ (i.e., the eight words
 // `aw00`-`aw07`) by the 8-word operand $b$ (which is loaded word by word from
 // RAM) in a row-wise fashion. The 16-word product is put in `rw00`-`rw15`.
-// NOTE: The words $b_j$ of the multiplier-operand $b$ loaded in `MROW_V1` and
-// `MROW_V2` are actually used in the multiplication of the next row, but are
-// loaded "in advance" to prevent pipeline stalls.
+// NOTE: The words $b_j$ of operand $b$ loaded in `MROW_V1` and `MROW_V2` are
+// actually used in the multiplication of the next row, but are loaded "in
+// advance" to prevent pipeline stalls.
 
 .macro MULROWS
     MROW_V1 rw08, rw07, rw06, rw05, rw04, rw03, rw02, rw01, rw00, 4
@@ -283,7 +286,7 @@
 
 
 // The macro `MODREDP` reduces the 16-word operand `rw00`-`rw15` modulo the
-// prime $p = 2^{256} - 19$ to get an 8-word result. This reduction consists
+// prime $p = 2^{255} - 19$ to get an 8-word result. This reduction consists
 // of two steps: (i) the upper half `rw08`-`rw15` is multiplied by $2c = 38$
 // and the obtained 9-word product is added to the lower half `rw00`-`rw07`,
 // yielding a 9-word intermediate result `rw00`-`rw08`, (ii) the double-length

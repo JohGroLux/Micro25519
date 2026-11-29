@@ -90,8 +90,8 @@
 
 // The macro `MACC_V1` multiplies the word `aiw` by `bjw` and puts the product
 // in the double-length accumulator `rhi:rlo` (i.e., this macro performs a
-// multiply-accumulate operation with an initial accumulator that is 0, i.e.,
-// a normal multiplication).
+// multiply-accumulate operation with an initial accumulator that is 0, which
+// is just a conventional multiplication).
 // NOTE: Register `rlo` has to be different from `aiw` and `bjw`.
 
 .macro MACC_V1 rhi:req, rlo:req, aiw:req, bjw:req
@@ -380,7 +380,7 @@
 
 
 // The macro `MODREDP` reduces the 16-word operand `rw00`-`rw15` modulo the
-// prime $p = 2^{256} - 19$ to get an 8-word result. This reduction consists
+// prime $p = 2^{255} - 19$ to get an 8-word result. This reduction consists
 // of two steps: (i) the upper half `rw08`-`rw15` is multiplied by $2c = 38$
 // and the obtained 9-word product is added to the lower half `rw00`-`rw07`,
 // yielding a 9-word intermediate result `rw00`-`rw08`, (ii) the double-length

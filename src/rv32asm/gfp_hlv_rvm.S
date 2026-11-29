@@ -135,12 +135,11 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 
-// This implementation of (conditional) prime-field negation tightly integrates
-// either an subtraction $p - a$ (LSB of `c` is 1) or an addition $p + a$ (LSB
-// of `c` is is 0) with a fast reduction modulo $p = 2^{255} - 19$. It aims for
-// high performance, which means the loop is fully unrolled. Each word of the
-// array `a` is loaded from RAM exactly once, and each word of the result-array
-// `r` is stored to RAM exactly once.
+// This implementation of prime-field halving tightly integrates a conditional
+// addition of $p = 2^{255} - 19$ to $a$ (if the LSB of $a$ is 1) with a 1-bit
+// right-shift of the sum. It aims for high performance, which means the loop
+// is fully unrolled. Each word of the array `a` is loaded from RAM exactly
+// once, and each word of the result-array `r` is stored to RAM exactly once.
 
 .text
 .global gfp_hlv_asm

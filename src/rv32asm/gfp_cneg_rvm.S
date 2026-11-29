@@ -24,7 +24,7 @@
 //
 // Description:
 // ------------
-// The function `gfp_cneg_asm` computes the negative $r = a - b \bmod p$ of an
+// The function `gfp_cneg_asm` computes the negative $r = -a \bmod p$ of an
 // element $a$ of a pseudo-Mersenne prime field if the LSB of parameter `c` is
 // 1. On the other hand, if the LSB of `c` is 0, the result is $a$. The prime
 // $p$ is the 255-bit pseudo-Mersenne prime $p = 2^{255} - 19$. Operand $a$ is
@@ -146,8 +146,8 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 
-// This implementation of (conditional) prime-field negation tightly integrates
-// either an subtraction $p - a$ (LSB of `c` is 1) or an addition $p + a$ (LSB
+// This implementation of conditional prime-field negation tightly integrates
+// either a subtraction $p - a$ (LSB of `c` is 1) or an addition $p + a$ (LSB
 // of `c` is is 0) with a fast reduction modulo $p = 2^{255} - 19$. It aims for
 // high performance, which means the loop is fully unrolled. Each word of the
 // array `a` is loaded from RAM exactly once, and each word of the result-array
