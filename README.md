@@ -10,12 +10,12 @@ Micro25519 aims to be fully resistant against timing-based side-channel attacks 
 
 ### Tasks and (preliminary) project timeline
 
-- Task 1 (mid March): API specification. ✔️
-- Task 2 (end April): C implementation of Multi-Precision Integer (MPI) and prime-field arithmetic.
-- Task 3 (mid June): RISC-V Assembly implementation of performance-critical MPI/field operations. ✔️
+- Task 1 (mid March): API specification. :white_check_mark:
+- Task 2 (end April): C implementation of Multi-Precision Integer (MPI) and prime-field arithmetic. :white_check_mark:
+- Task 3 (mid June): RISC-V Assembly implementation of performance-critical MPI/field operations. :white_check_mark:
 - Task 4 (end July): AVR Assembly implementation of performance-critical MPI/field operations.
 - Task 5 (mid September): MSP430 Assembly implementation of performance-critical MPI/field operations.
-- Task 6 (end October): ARMv7M Assembly implementation of performance-critical MPI/field operations.
+- Task 6 (end October): ARMv7M Assembly implementation of performance-critical MPI/field operations. :white_check_mark:
 - Task 7 (mid December): C implementation of the point arithmetic, scalar multiplication, and high-level functions.
 
 ### Funding
