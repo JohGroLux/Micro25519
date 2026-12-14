@@ -1,0 +1,91 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; mpi_shr_msp.s43: Generic 1-bit Right-Shift of a Multi-Precision Integer.  ;;
+;; This file is part of Micro25519, a lightweight implementation of X25519   ;;
+;; key exchange and Ed25519 signatures for 8/16/32-bit microcontrollers.     ;;
+;; Version 1.0.0 (13-06-25), see <http://github.com/johgrolux/> for updates. ;;
+;; License: GPLv3 (see LICENSE file), other licenses available upon request. ;;
+;; Author: Johann Groszschaedl (in personal capacity).                       ;;
+;; ------------------------------------------------------------------------- ;;
+;; This program is free software: you can redistribute it and/or modify it   ;;
+;; under the terms of the GNU General Public License as published by the     ;;
+;; Free Software Foundation, either version 3 of the License, or (at your    ;;
+;; option) any later version. This program is distributed in the hope that   ;;
+;; it will be useful, but WITHOUT ANY WARRANTY; without even the implied     ;;
+;; warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the  ;;
+;; GNU General Public License for more details. You should have received a   ;;
+;; copy of the GNU General Public License along with this program. If not,   ;;
+;; see <http://www.gnu.org/licenses/>.                                       ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+;; Function prototype:
+;; -------------------
+;; int mpi_shr_asm(uint32_t *r, const uint32_t *a, int len);
+;;
+;; Description:
+;; ------------
+;; The function `mpi_shr_asm` computes the 1-bit right-shift $r = a >> 1$ of a
+;; multi-precision integer $a$. Operands $a$, as well as the result `r`, have a
+;; length of `len` words. The right-shift is a logical shift operation, which
+;; means the MSB of result-word `r[len-1]` is always 0.
+;;
+;; Parameters:
+;; -----------
+;; `r`: pointer to array for the eight 32-bit words of the result $r$.
+;; `a`: pointer to array containing the eight 32-bit words of operand $a$.
+;; `len`: number of 32-bit words of `a` and `r` (must be >= 1).
+;;
+;; Return value:
+;; -------------
+;; The bit shifted out from word `a[0]` of operand `a` (either 0 or 1).
+
+
+#include "mspcfg.h"
+
+
+RSEG CODE
+NAME mpi_shr_asm
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;; REGISTER NAMES, CONSTANTS, AND MACROS ;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+#define Len r14
+#define Aptr r13
+#define Rptr r12
+#define Word r11
+#define Carry r15
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;; ASSEMBLY FUNCTION FOR 1-BIT RIGHT-SHIFT OF A MULTI-PRECISION INTEGER ;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+PUBLIC mpi_shr_asm
+mpi_shr_asm:
+    
+    PUSH_R11                ;; macro to push register R11 (see mspcfg.h)
+    
+    add.w   Len, Len        ;; Len contains the length of A, B, R in bytes
+    add.w   Len, Rptr       ;; set A-pointer to address of a[len]
+    add.w   Len, Aptr       ;; set R-pointer to address of r[len] 
+    clr.w   Carry           ;; clear Carry register (carry-flag is also 0)
+    
+LOOP:
+    sub.w   #2, Aptr        ;; decrement A pointer (carry flag gets modified!)
+    sub.w   #2, Rptr        ;; decrement R pointer (carry flag gets modified!)
+    mov.w   @Aptr, Word     ;; load a[i] to Word
+    rra.w   Carry           ;; restore carry flag; Carry register is now 0
+    rrc.w   Word            ;; shift Word right through carry
+    adc.w   Carry           ;; save the carry flag in Carry register
+    mov.w   Word, 0(Rptr)   ;, write shifted word to r[i]
+    sub.w   #2, Len         ;; decrement Len by 2
+    jnz     LOOP            ;; jump to 'LOOP' if not 0
+    
+    mov.w   Carry, r12      ;; return carry bit (is either 0 or 1)    
+    POP_R11                 ;; macro to pop R11 (see mspcfg.h)
+    RET_                    ;; RET_ is either RET or RETA (see mspcfg.h)
+    
+END

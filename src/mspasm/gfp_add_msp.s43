@@ -1,0 +1,151 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; gfp_add_msp.s43: Addition Modulo a 255-bit Pseudo-Mersenne Prime.         ;;
+;; This file is part of Micro25519, a lightweight implementation of X25519   ;;
+;; key exchange and Ed25519 signatures for 8/16/32-bit microcontrollers.     ;;
+;; Version 1.0.0 (13-06-25), see <http://github.com/johgrolux/> for updates. ;;
+;; License: GPLv3 (see LICENSE file), other licenses available upon request. ;;
+;; Author: Johann Groszschaedl (in personal capacity).                       ;;
+;; ------------------------------------------------------------------------- ;;
+;; This program is free software: you can redistribute it and/or modify it   ;;
+;; under the terms of the GNU General Public License as published by the     ;;
+;; Free Software Foundation, either version 3 of the License, or (at your    ;;
+;; option) any later version. This program is distributed in the hope that   ;;
+;; it will be useful, but WITHOUT ANY WARRANTY; without even the implied     ;;
+;; warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the  ;;
+;; GNU General Public License for more details. You should have received a   ;;
+;; copy of the GNU General Public License along with this program. If not,   ;;
+;; see <http://www.gnu.org/licenses/>.                                       ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+;; Function prototype:
+;; -------------------
+;; void gfp_add_asm(uint32_t *r, const uint32_t *a, const uint32_t *b);
+;;
+;; Description:
+;; ------------
+;; The function `gfp_add_asm` computes the sum $r = a + b \bmod p$ of two
+;; elements $a$ and $b$ of a pseudo-Mersenne prime field. The prime $p$ is the
+;; 255-bit pseudo-Mersenne prime $p = 2^{255} - 19$. Operands $a$ and $b$ are
+;; allowed to be larger than $p$. The result $r$ may not be fully reduced, but
+;; $r$ is always less than $2p$.
+;;
+;; Parameters:
+;; -----------
+;; `r`: pointer to array for the eight 32-bit words of the result $r$.
+;; `a`: pointer to array containing the eight 32-bit words of operand $a$.
+;; `b`: pointer to array containing the eight 32-bit words of operand $b$.
+
+
+#include "mspcfg.h"
+
+
+RSEG CODE
+NAME gfp_add_asm
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;; REGISTER NAMES, CONSTANTS, AND MACROS ;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; Register `Msw` contains the most-significant word of the sum $a+b$
+#define Msw r8
+;; Register `SumLo` contains the lower word of a 2-word (32-bit) sum
+#define SumLo r9
+;; Register `SumHi` contains the upper word of a 2-word (32-bit) sum
+#define SumHi r10
+;; Register `Len` contains the length of the arrays (in words or bytes)
+#define Len r11
+;; Register `Rptr` points to a word contained in the result-array `r`
+#define Rptr r12
+;; Register `Aptr` points to a word contained in the operand-array `a`
+#define Aptr r13
+;; Register `Bptr` points to a word contained in the operand-array `b`
+#define Bptr r14
+;; Register `Cword` holds the 14-bit constant c of prime $p = 2^k - c$
+#define Cword r15
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;; ASSEMBLY FUNCTION FOR ADDITION IN GF(P) ;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+PUBLIC gfp_add_asm
+gfp_add_asm:
+    
+    ;; At first, the callee-saved registers are pushed on the stack and then
+    ;; 'Len' and 'Cword' are initialized.
+    
+    PUSH_R8_TO_R11          ;; macro to push 4 registers r8-r11 (mspcfg.inc)
+    mov.w   #32, Len        ;; set Len to number of bytes of operands
+    mov.w   #19, Cword      ;; initialize Cword with 19
+    
+    ;; The sum of the two MSWs of `a` and `b` (i.e., sum = a[len-1] + b[len-1])
+    ;; is computed first so that the addition-loop needs to be executed only
+    ;; once. This sum can be up to 17 bits long. The lower 16 bits are put in
+    ;; the Msw register and the 17th bit (i.e., the carry from the addition) in
+    ;; the SumHi register in the form of an inverse bit-mask, which is either
+    ;; 0xFFFF (if there is no carry) or 0 (there is a carry).
+    
+    sub.w   #2, Len         ;; set Len to $2len-2$
+    add.w   Len, Aptr       ;; set A-pointer to address of a[len-1]
+    mov.w   @Aptr, Msw      ;; load a[len-1] to Msw
+    sub.w   Len, Aptr       ;; set A-pointer to address of a[0]
+    add.w   Len, Bptr       ;; set B-pointer to address of b[len-1]
+    add.w   @Bptr, Msw      ;; add b[len-1] to Msw
+    subc.w  SumHi, SumHi    ;; SumHi is 0 if 17th bit is 1, 0xFFFF otherwise
+    sub.w   Len, Bptr       ;; set B-pointer to address of b[0]
+    
+    ;; As part of the reduction, the product c*(sum>>15) and most-significant
+    ;; result-word (sum&0x7FFF) are computed. The product can be up to 16 bits
+    ;; long (since (sum>>15) is max 2 bits long) and is put in SumLo register.
+    ;; It is more efficient to compute the product by an addition of two masked
+    ;; values (generated from the two bits of (sum>>15)) than a multiplication.
+    ;; The first bit-mask (actually the inverse bit-mask) was already computed
+    ;; above based on the value of the 17th bit of the sum.
+    
+    rla.w   Msw             ;; shift Msw left; c-flag is 16th bit of sum
+    subc.w  SumLo, SumLo    ;; SumLo is 0 if 16th bit is 1, 0xFFFF otherwise
+    inv.w   SumLo           ;; SumLo is 0xFFFF if 16th bit is 1, 0 otherwise
+    and.w   Cword, SumLo    ;; set SumLo to `c` if 16th bit is 1, 0 otherwise
+    bic.w   SumHi, Cword    ;; set Cword to `c` if 17th bit is 1, 0 otherwise
+    add.w   Cword, Cword    ;; set Cword to 2*c if 17th bit is 1, 0 otherwise
+    add.w   Cword, SumLo    ;; set SumLo to c*(sum>>15) (c-flag is now 0!)
+    rrc.w   Msw             ;; set Msw to (sum&0x7FFF)
+    clr.w   SumHi           ;; clear SumHi
+    
+    ;; In each iteration of the addition-loop, the two words a[i] and b[i] are
+    ;; added to the sum in the SumHi|SumLo register-pair. Then, the lower word
+    ;; of the sum is written to r[i] using R-pointer and the sum is shifted one
+    ;; word to the right. This addition-loop is iterated $len-1$ times (i.e.,
+    ;; from $i = 0$ to $i = len-2$) since the sum of the two most-significant
+    ;; words a[len-1] and b[len-1] was already computed above.
+    
+ADDLOOP:
+    add.w   @Aptr+, SumLo   ;; add a[i] to SumLo (with increment of A-pointer)
+    adc.w   SumHi           ;; add generated c-flag to SumHi
+    add.w   @Bptr+, SumLo   ;; add b[i] to SumLo (with increment of B-pointer)
+    adc.w   SumHi           ;; add generated c-flag to SumHi
+    mov.w   SumLo, 0(Rptr)  ;; store SumLo to r[i]
+    add.w   #2, Rptr        ;; increment R-pointer
+    mov.w   SumHi, SumLo    ;; copy SumHi to SumLo
+    clr.w   SumHi           ;; clear SumHi
+    sub.w   #2, Len         ;; decrement loop-counter
+    jnz     ADDLOOP         ;; jump to start of loop if loop-counter != 0
+    
+    ;; After termination of the addition-loop, R-pointer contains the address
+    ;; of r[len-1]. The most-significant result-word (sum&0x7FFF) is already in
+    ;; register Msw, but the carry from the addition-loop still needs to be
+    ;; added to it. This last result-word, which can be up to 16 bits long, is
+    ;; stored to r[len-1].
+    
+    add.w   SumLo, Msw      ;; add SumLo to (sum&0x7FFF) in Msw
+    mov.w   Msw, 0(Rptr)    ;; store Msw to r[len-1]
+    
+    ;; The final task is to pop the callee-saved registers from the stack.
+    
+    POP_R11_TO_R8           ;; macro to pop registers R11-R8 (see mspcfg.h)
+    RET_                    ;; RET_ is either ret or reta (see mspcfg.h)
+    
+END

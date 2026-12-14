@@ -1,0 +1,182 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; gfp_cneg_msp.s43: Conditional Negation Modulo a 255-bit P-Mersenne Prime. ;;
+;; This file is part of Micro25519, a lightweight implementation of X25519   ;;
+;; key exchange and Ed25519 signatures for 8/16/32-bit microcontrollers.     ;;
+;; Version 1.0.0 (13-06-25), see <http://github.com/johgrolux/> for updates. ;;
+;; License: GPLv3 (see LICENSE file), other licenses available upon request. ;;
+;; Author: Johann Groszschaedl (in personal capacity).                       ;;
+;; ------------------------------------------------------------------------- ;;
+;; This program is free software: you can redistribute it and/or modify it   ;;
+;; under the terms of the GNU General Public License as published by the     ;;
+;; Free Software Foundation, either version 3 of the License, or (at your    ;;
+;; option) any later version. This program is distributed in the hope that   ;;
+;; it will be useful, but WITHOUT ANY WARRANTY; without even the implied     ;;
+;; warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the  ;;
+;; GNU General Public License for more details. You should have received a   ;;
+;; copy of the GNU General Public License along with this program. If not,   ;;
+;; see <http://www.gnu.org/licenses/>.                                       ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+;; Function prototype:
+;; -------------------
+;; void gfp_cneg_asm(uint32_t *r, const uint32_t *a, int c);
+;;
+;; Description:
+;; ------------
+;; The function `gfp_cneg_asm` computes the negative $r = -a \bmod p$ of an
+;; element $a$ of a pseudo-Mersenne prime field if the LSB of parameter `c` is
+;; 1. On the other hand, if the LSB of `c` is 0, the result is $a$. The prime
+;; $p$ is the 255-bit pseudo-Mersenne prime $p = 2^{255} - 19$. Operand $a$ is
+;; allowed to be larger than $p$. The result $r$ may not be fully reduced, but
+;; $r$ is always less than $2p$.
+;;
+;; Parameters:
+;; -----------
+;; `r`: pointer to array for the eight 32-bit words of the result $r$.
+;; `a`: pointer to array containing the eight 32-bit words of operand $a$.
+;; `c`: condition bit (only the LSB is considered).
+
+
+#include "mspcfg.h"
+
+
+RSEG CODE
+NAME gfp_cneg_asm
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;; REGISTER NAMES, CONSTANTS, AND MACROS ;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; Aword holds the current word of the operand 'a' to be conditionally negated
+#define Aword r7
+;; Msw holds an itermediate value of the most significant word of result 'r'
+#define Msw r8
+;; SumLo holds the lower part (i.e. 16 LSBs) of the sum of two or more words
+#define SumLo r9
+;; SumLo holds the upper part (i.e. carries) of the sum of two or more words
+#define SumHi r10
+;; Len holds 'len' parameter, i.e. the number of words of arrays 'a' and 'r'
+#define Len r11
+;; Rptr holds a pointer for writing words to array 'r'
+#define Rptr r12
+;; Aptr holds a pointer for loading words from array 'a'
+#define Aptr r13
+;; Neg holds parameter 'neg' that determines whether the negation is performed
+#define Neg r14
+;; Cword holds parameter 'c', which defines the prime p = 2^(16*'len'-1) - c
+#define Cword r15
+;; Mask holds a mask that is either 0xFFFF (if 'neg' = 1) or 0 (if 'neg' = 0)
+#define Mask r14
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;; ASSEMBLY FUNCTION FOR CONDITIONAL NEGATION IN GF(P) ;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+PUBLIC gfp_cneg_asm
+gfp_cneg_asm:
+    
+    ;; At first, the callee-saved registers are pushed on the stack, 'Len' and
+    ;; 'Cword' are initialized, and interrupts are disabled.
+    
+    PUSH_R7_TO_R11          ;; macro to push registers R7-R11 (see mspcfg.h)
+    mov.w   #32, Len        ;; set Len to number of bytes of operands
+    mov.w   #19, Cword      ;; initialize Cword with 19
+    dint                    ;; disable interrupts since we use multiplier
+    nop                     ;; required for DINT
+    
+    ;; Compute a mask, which is either 0xFFFF (if neg = 1) or 0 (if neg = 0)
+    
+    and.w   #1, Neg         ;; we only consider the LSB of the neg parameter
+    add.w   #0xFFFF, Mask   ;; Mask is now 0 if LSB(neg)=1 and 0xFFFF otherwise
+    inv.w   Mask            ;; Mask is now 0xFFFF if LSB(neg)=1 and 0 otherwise
+    
+    ;; When `neg` is 1 we compute $2^{k+1} - 2c + t - (2c - 1) \bmod p$, where
+    ;; $t$ is the ($k+1$)-bit one's complement of $a$. On the other hand, when
+    ;; `neg` is 0, the result $r = 2^{k+1} - 2c + a \bmod p$ is computed. These
+    ;; two cases can be "unified" by XORing each word of `a` with a bit-mask,
+    ;; which is 0xFFFF when LSB(`neg`) is 1, and 0 otherwise. The computation
+    ;; of `r` requires only a single loop, whereby in each iteration, a[i] is
+    ;; either added or subtracted. We start with the most significant word of
+    ;; `a`, i.e., a[len-1], and compute sum = 0xFFFC + (mask & a[len-1]), which
+    ;; can be up to 17 bits long.
+    
+    clr.w   SumHi           ;; clear SumHi register
+    mov.w   #0xFFFC, SumLo  ;; initialize SumLo with 0xFFFC (2^16 - 4)
+    sub.w   #2, Len         ;; len-2 is the offset (in bytes) to the MSW of 'a'
+    add.w   Len, Aptr       ;; A-pointer now contains the address of a[len-1]
+    mov.w   @Aptr, Aword    ;; load a[len-1] to Aword register via A-pointer
+    xor.w   Mask, Aword     ;; invert Aword if neg=1 (no modification if neg=0)
+    add.w   Aword, SumLo    ;; add Aword to SumLo register
+    adc.w   SumHi           ;; add carry flag to SumHi register
+    sub.w   Len, Aptr       ;; set A-pointer back to the address of a[0]
+    
+    ;; Compute the product c*(sum>>15) and msw = sum&0x7FFF. The product can
+    ;; be up to 16 bits long and is placed in the SumHi|SumLo register pair
+    
+    rla.w   SumLo           ;; shift SumLo left; carry flag is now MSB of SumLo
+    rlc.w   SumHi           ;; shift SumHi left via carry; carry flag is now 0
+    rrc.w   SumLo           ;; shift SumLo right; MSB of SumLo is now 0
+    mov.w   SumLo, Msw      ;; copy SumLo to Msw reg (contains now sum&0x7FFF)
+    mov.w   SumHi, &MPY     ;; copy SumHi (contains the 2 MSBs of sum) to &MPY
+    mov.w   Cword, &OP2     ;; copy Cword to &OP2; this starts multiplication
+    mov.w   &RESLO, SumLo   ;; copy &RESLO (lower half of product) to SumLo reg
+    mov.w   &RESHI, SumHi   ;; copy &RESHI (upper half of product) to SumHi reg
+    
+    ;; Now we have to subtract (c<<1) from SumHi|SumLo register pair and then
+    ;; we conditionally subtract either (c<<1) - 1 or 0, depending on whether
+    ;; the LSB of `neg` is 1 or not. 
+    
+    add.w   Cword, Cword    ;; double Cword, contains now (c<<1)
+    sub.w   Cword, SumLo    ;; subtract (c<<1) from SumLo register
+    sbc.w   SumHi           ;; subtract carry flag from SumHi register
+    sub.w   #1, Cword       ;; decrement Cword, contains now (c<<1)-1
+    and.w   Mask, Cword     ;; apply Mask to Cword, is now either 0 or (c<<1)-1
+    sub.w   Cword, SumLo    ;; subtract masked Cword (0 or (c<<1)-1) from SumLo
+    sbc.w   SumHi           ;; subtract carry flag from SumHi register    
+    
+    ;; In the i-th iteration of the addition loop, the word (mask & a[i]) is
+    ;; added to the content of the SumHi|SumLo register pair. Then, SumLo is
+    ;; written to r[i] (via the R-pointer) and the SumHi|SumLo register pair is
+    ;; shifted to the right by 16 bits to prepare for the next iteration. Note
+    ;; that we do not need to explitly add 2*p[i] and conditionally add 2*p[i]
+    ;; to SumHi|SumLo because we propagate the borrow generated above to the
+    ;; next-higher word(s) by performing an *arithmetic* right-shift of the
+    ;; SumHi|SumLo register pair (this works because p[i] is always 0xFFFF for
+    ;; 1 <= i <= len-2). After this right-shift, SumHi|SumLo is either -1, 0,
+    ;; or 1. The loop is iterated only len-1 times since the most significant
+    ;; word (i.e. a[len-1]) has already been processed above.
+    
+LOOP:
+    mov.w   @Aptr+, Aword   ;; load a[i] to Aword (with increment) via A-ptr
+    xor.w   Mask, Aword     ;; invert Aword if neg=1 (no modification if neg=0)
+    add.w   Aword, SumLo    ;; add Aword to SumLo register
+    adc.w   SumHi           ;; add carry flag to SumHi register
+    mov.w   SumLo, 0(Rptr)  ;; write SumLo to r[i] via R-pointer
+    add.w   #2, Rptr        ;; increment R-pointer
+    mov.w   SumHi, SumLo    ;; copy SumHi register to SumLo
+    rra.w   SumHi           ;; 1-bit arithmetic right-shift of SumHi register
+    sub.w   #2, Len         ;; decrement Len register by 2
+    jne     LOOP            ;; loop terminates when Len equals 0
+    
+    ;; After termination of the addition-loop, R-pointer contains the address
+    ;; of r[len-1]. The most-significant result-word (sum&0x7FFF) is already in
+    ;; register Msw, but the carry from the addition-loop still has to be added
+    ;; to it. Also 4 needs to be added to prevent that the MSW of the result
+    ;; becomes negative. This last result-word, which can be up to 16 bits
+    ;; long, is stored to r[len-1].
+    
+    add.w   Msw, SumLo      ;; add Msw (i.e. sum&0x7FFF) to SumLo register
+    add.w   #4, SumLo       ;; add 4 to SumLo register
+    mov.w   SumLo, 0(Rptr)  ;; write SumLo to r[len-1] via R-pointer
+    
+    ;; Enable interrupts and pop callee-saved registers from stack
+    
+    EINT_                   ;; macro to enable interrupts (see mspcfg.h)
+    POP_R11_TO_R7           ;; macro to pop registers R11-R7 (see mspcfg.h)gb
+    RET_                    ;; RET_ is either RET or RETA (see mspcfg.h)
+    
+END

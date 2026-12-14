@@ -1,0 +1,150 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; gfp_hlv_msp.s43: Halving (Div by 2) Modulo a 255-bit P-Mersenne Prime.    ;;
+;; This file is part of Micro25519, a lightweight implementation of X25519   ;;
+;; key exchange and Ed25519 signatures for 8/16/32-bit microcontrollers.     ;;
+;; Version 1.0.0 (13-06-25), see <http://github.com/johgrolux/> for updates. ;;
+;; License: GPLv3 (see LICENSE file), other licenses available upon request. ;;
+;; Author: Johann Groszschaedl (in personal capacity).                       ;;
+;; ------------------------------------------------------------------------- ;;
+;; This program is free software: you can redistribute it and/or modify it   ;;
+;; under the terms of the GNU General Public License as published by the     ;;
+;; Free Software Foundation, either version 3 of the License, or (at your    ;;
+;; option) any later version. This program is distributed in the hope that   ;;
+;; it will be useful, but WITHOUT ANY WARRANTY; without even the implied     ;;
+;; warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the  ;;
+;; GNU General Public License for more details. You should have received a   ;;
+;; copy of the GNU General Public License along with this program. If not,   ;;
+;; see <http://www.gnu.org/licenses/>.                                       ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+;; Function prototype:
+;; -------------------
+;; void gfp_hlv_asm(uint32_t *r, const uint32_t *a);
+;;
+;; Description:
+;; ------------
+;; The function `gfp_hlv_asm` computes the half $r = a/2 \bmod p$ of an element
+;; $a$ of a pseudo-Mersenne prime field. The prime $p$ is the 255-bit pseudo-
+;; Mersenne prime $p = 2^{255} - 19$. Operand $a$ is allowed to be larger than
+;; $p$. The result $r$ may not be fully reduced, but $r$ is always less than
+;; $2p$.
+;;
+;; Parameters:
+;; -----------
+;; `r`: pointer to array for the eight 32-bit words of the result $r$.
+;; `a`: pointer to array containing the eight 32-bit words of operand $a$.
+
+
+#include "mspcfg.h"
+
+
+RSEG CODE
+NAME gfp_cneg_asm
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;; REGISTER NAMES, CONSTANTS, AND MACROS ;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; Mask holds a mask, which is either an all-1 word (i.e. 0xFFFF) or 0
+#define Mask r8
+;; Sum holds the lower part (i.e. 16 LSBs) of the sum of two words
+#define Sum r9
+;; Carry holds the carry bit of the sum of two words
+#define Carry r10
+;; OldSum holds the sum from the previous loop-iteration
+#define OldSum r11
+;; Rptr holds a pointer for writing words to array 'r'
+#define Rptr r12
+;; Aptr holds a pointer for loading words from array 'a'
+#define Aptr r13
+;; Cword holds parameter 'c', which defines the prime p = 2^(16*'len'-1) - c
+#define Cword r14
+;; Len holds 'len' parameter, i.e. the number of words of arrays 'a' and 'r'
+#define Len r15
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;; ASSEMBLY FUNCTION FOR HALVING IN GF(P) ;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+PUBLIC gfp_hlv_asm
+gfp_hlv_asm:
+    
+    ;; At first, the callee-saved registers are pushed on the stack and then
+    ;; 'Len' and 'Cword' are initialized
+    
+    PUSH_R8_TO_R11          ;; macro to push registers R8-R11 (see mspcfg.h)
+    mov.w   #16, Len        ;; set Len to number of iterations of main loop
+    mov.w   #19, Cword      ;; initialize Cword with 19
+    
+    ;; When the LSB of operand 'a' is 0 then we can directly shift it, if not
+    ;; then we need to add the prime p first so that the LSB becomes 0. To do
+    ;; this in constant time, we apply a mask to the prime p before we add it
+    ;; to 'a'. This mask is an all-1 word (i.e. 0xFFFF) if the LSB of 'a' is
+    ;; 1 and 0 if the LSB of 'a' is 0
+    
+    mov.w   @Aptr+, OldSum  ;; load a[0] to OldSum register via A-pointer
+    bit.w   #1, OldSum      ;; set carry flag to the LSB of a[0]
+    subc.w  Mask, Mask      ;; Mask is 0 if cry flag was 1 and 0xFFFF otherwise
+    inv.w   Mask            ;; Mask is either 0xFFFF (if LSB(a[0]) is 1) or 0
+    
+    ;; In order to compute a[0] - (c & mask), we first load a[0] from RAM and
+    ;; subtract (c & mask) from it. The lower word of the difference, which can
+    ;; be negative, is stored in the OldSum register and the sign is stored in
+    ;; the Carry|Sum register pair, i.e., Carry and Sum are both wither 0xFFFF
+    ;; or 0. Note that we can not halve the difference-word in OldSum yet since
+    ;; we need the LSB of the next-higher word of operand 'a', i.e. a[1].
+    
+    and.w   Mask, Cword     ;; apply Mask to Cword, is now either 0 or c
+    sub.w   Cword, OldSum   ;; subtract Cword from a[0] in OldSum register
+    subc.w  Sum, Sum        ;; Sum is 0 if a[0] >= Cword, 0xFFFF otherwise
+    mov.w   Sum, Carry      ;; copy Sum register to Carry
+    sub.w   #2, Len         ;; the following loop is iterated len-2 times
+    
+    ;; In each iteration of the following loop, the operand-word a[i] is added
+    ;; to the sum in the Carry|Sum register pair. Note that, when entering the
+    ;; loop, this sum can be negative, which requires the loop to maintain the
+    ;; sign of the sum properly. Furthermore, in each itreration, the sum from
+    ;; the previous iteration (contained in register OldSum) is shifted one bit
+    ;; to the right (with the LSB of the current sum being "shifted in") and
+    ;; this shifted sum is written to r[i-1]
+    
+LOOP:
+    add.w   @Aptr+, Sum     ;; add a[i] to SumLo (with increment of A-pointer)
+    adc.w   Carry           ;; add generated c-flag to SumHi
+    bit.w   #1, Sum         ;; carry flag contains now the LSB of Sum register
+    rrc.w   OldSum          ;; shift (through carry) OldSum to the right 
+    mov.w   OldSum, 0(Rptr) ;; write shifted OldSum to r[i-1] via R-pointer
+    add.w   #2, Rptr        ;; increment R pointer
+    mov.w   Sum, OldSum     ;; copy Sum register to OldSum
+    mov.w   Carry, Sum      ;; copy Carry register to Sum
+    dec.w   Len             ;; decrement Len (is used as loop counter)
+    jnz     LOOP            ;; loop terminates when Len equals 0
+    
+    ;; Since the loop is iterated only Len-2 times, the last word a[len-1] of
+    ;; operand 'a' still has to be processed. Besides the addition of a[len-1]
+    ;; to the Carry|Sum register pair, also the masked MSW of the power-of-two 
+    ;; $2^255$, which is (mask & 2^15) = (mask & 0x8000), has to be added. The
+    ;; final sum is at most 17 bits long, which means the final right-shifted
+    ;; MSW fits into a single register.
+    
+    add.w   @Aptr, Sum      ;; add a[len-1] to Sum via A-pointer
+    adc.w   Carry           ;; add generated c-flag to SumHi
+    and.w   #0x8000, Mask   ;; Mask register is now either 0x8000 or 0
+    add.w   Mask, Sum       ;; add Mask register (0x8000 or 0) to Sum
+    adc.w   Carry           ;; add generated c-flag to SumHi
+    bit.w   #1, Carry       ;; carry flag contains now the LSB of Sum register
+    rrc.w   Sum             ;; shift (through carry) Sum to the right 
+    rrc.w   OldSum          ;; shift (through carry) OldSum to the right 
+    mov.w   OldSum, 0(Rptr) ;; write shifted OldSum to r[len-2] via R-pointer
+    mov.w   Sum, 2(Rptr)    ;; write shifted Sum to r[len-1] via R-pointer
+    
+    ;; Pop callee-saved registers from stack
+    
+    POP_R11_TO_R8           ;; macro to pop registers R11-R8 (see mspcfg.h)
+    RET_                    ;; RET_ is either RET or RETA (see mspcfg.h)
+    
+END
