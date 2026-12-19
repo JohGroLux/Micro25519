@@ -38,61 +38,270 @@
 
 
 #include "avr/io.h"
+.section .text
+.balign 2
 
 
-#define LEN R18
-#define A0 R19
-#define B0 R20 
-#define LOOP_STOP R21
+///////////////////////////////////////////////////////////////////////////////
+//////////////////////// REGISTER NAMES AND CONSTANTS /////////////////////////
+///////////////////////////////////////////////////////////////////////////////
+
+
+// 32-bit word registers
+#define OPW r8,r9,r10,r11
+#define SLO r12,r13,r14,r15
+#define SHI r16,r17,r18,r19
+#define MSW r20,r21,r22,r23
+
+// Other register names
+#define zero r1
+#define slo0 r12
+#define shi0 r16
+#define msw3 r23
+#define stop r24
+#define cword r25
+
+.equ CONSTC, 19
+.equ LEN, 32
+
+
+///////////////////////////////////////////////////////////////////////////////
+///////////// MACROS FOR 32-BIT ARITHMETIC AND LOGICAL OPERATIONS /////////////
+///////////////////////////////////////////////////////////////////////////////
+
+
+// Addition of two 32-bit words: A = A + B
+.macro ADDWORD a0:req, a1:req, a2:req, a3:req, b0:req, b1:req, b2:req, b3:req
+    add     \a0, \b0
+    adc     \a1, \b1
+    adc     \a2, \b2
+    adc     \a3, \b3
+.endm
+
+// Addition of two 32-bit words with carry: A = A + B + c
+.macro ADCWORD a0:req, a1:req, a2:req, a3:req, b0:req, b1:req, b2:req, b3:req
+    adc     \a0, \b0
+    adc     \a1, \b1
+    adc     \a2, \b2
+    adc     \a3, \b3
+.endm
+
+// Addition of a single byte to a 32-bit word: A = A + b
+.macro ADDBYTE a0:req, a1:req, a2:req, a3:req, b0:req
+    add     \a0, \b0
+    adc     \a1, zero
+    adc     \a2, zero
+    adc     \a3, zero
+.endm
+
+// Addition of a single byte to a 32-bit word with carry: A = A + b + c
+.macro ADCBYTE a0:req, a1:req, a2:req, a3:req, b0:req
+    adc     \a0, \b0
+    adc     \a1, zero
+    adc     \a2, zero
+    adc     \a3, zero
+.endm
+
+// Clearing a 32-bit word: A = 0
+.macro CLRWORD a0:req, a1:req, a2:req, a3:req
+    clr     \a0
+	clr     \a1
+	movw    \a2, \a0
+.endm
+
+// Moving 32-bit word B to 32-bit word A: A = B
+.macro MOVWORD a0:req, a1:req, a2:req, a3:req, b0:req, b1:req, b2:req, b3:req
+    movw    \a0, \b0
+    movw    \a2, \b2
+.endm
+
+
+///////////////////////////////////////////////////////////////////////////////
+////////// MACROS FOR LOADING/STORING STATE WORDS AND ROUND CONSTANTS /////////
+///////////////////////////////////////////////////////////////////////////////
+
+
+// Load 32-bit word via X-pointer from RAM using post-increment addressing mode
+.macro LDXINCR a0:req, a1:req, a2:req, a3:req
+    ld      \a0, X+
+    ld      \a1, X+
+    ld      \a2, X+
+    ld      \a3, X+
+.endm
+
+// Load 32-bit word via Y-pointer from RAM using post-increment addressing mode
+.macro LDYINCR a0:req, a1:req, a2:req, a3:req
+    ld      \a0, Y+
+    ld      \a1, Y+
+    ld      \a2, Y+
+    ld      \a3, Y+
+.endm
+
+// Load 32-bit word via Z-pointer from RAM using post-increment addressing mode
+.macro LDZINCR a0:req, a1:req, a2:req, a3:req
+    ld      \a0, Z+
+    ld      \a1, Z+
+    ld      \a2, Z+
+    ld      \a3, Z+
+.endm
+
+// Load 32-bit word via Y-pointer from RAM using displacement addressing mode
+.macro LDYDISP a0:req, a1:req, a2:req, a3:req, b0:req
+    ldd     \a0, Y+\b0
+    ldd     \a1, Y+(\b0+1)
+    ldd     \a2, Y+(\b0+2)
+    ldd     \a3, Y+(\b0+3)
+.endm
+
+// Load 32-bit word via Z-pointer from RAM using displacement addressing mode
+.macro LDZDISP a0:req, a1:req, a2:req, a3:req, b0:req
+    ldd     \a0, Z+\b0
+    ldd     \a1, Z+(\b0+1)
+    ldd     \a2, Z+(\b0+2)
+    ldd     \a3, Z+(\b0+3)
+.endm
+
+// Store 32-bit word via X-pointer to RAM using pre-decrement addressing mode
+.macro STXDECR a0:req, a1:req, a2:req, a3:req
+    st      -X, \a3
+    st      -X, \a2
+    st      -X, \a1
+    st      -X, \a0
+.endm
+
+// Store 32-bit word via X-pointer to RAM using post-increment addressing mode
+.macro STXINCR a0:req, a1:req, a2:req, a3:req
+    st      X+, \a0
+    st      X+, \a1
+    st      X+, \a2
+    st      X+, \a3
+.endm
+
+// Store 32-bit word via Z-pointer to RAM using pre-decrement addressing mode
+.macro STZDECR a0:req, a1:req, a2:req, a3:req
+    st      -Z, \a3
+    st      -Z, \a2
+    st      -Z, \a1
+    st      -Z, \a0
+.endm
+
+// Store 32-bit word via Z-pointer to RAM using displacement addressing mode
+.macro STZDISP a0:req, a1:req, a2:req, a3:req, b0:req
+    std     Z+\b0, \a0
+    std     Z+(\b1+1), \a1
+    std     Z+(\b2+2), \a2
+    std     Z+(\b3+3), \a3
+.endm
+
+// Store 32-bit word via Z-pointer to RAM using post-increment addressing mode
+.macro STZINCR a0:req, a1:req, a2:req, a3:req
+    st      Z+, \a0
+    st      Z+, \a1
+    st      Z+, \a2
+    st      Z+, \a3
+.endm
+
+
+///////////////////////////////////////////////////////////////////////////////
+//////////////////// LOW-LEVEL MACROS FOR ADDITION IN GF(P) ///////////////////
+///////////////////////////////////////////////////////////////////////////////
+
+
+// Push callee-saved registers on the stack
+.macro PROLOGUE
+    push    r8
+    push    r9
+    push    r10
+    push    r11
+    push    r12
+    push    r13
+    push    r14
+    push    r15
+    push    r16
+    push    r17
+    push    r28
+    push    r29
+.endm
+
+// Pop callee-saved registers from the stack
+.macro EPILOGUE
+    pop     r29
+    pop     r28
+    pop     r17
+    pop     r16
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     r11
+    pop     r10
+    pop     r9
+    pop     r8
+.endm
+
+// Split result of addition of two bytes into 7-bit lower part and 3-bit upper
+// part, multiply upper part by 19.
+.macro MULHIXC shi:req, slo:req
+   ldi      cword, CONSTC
+   add      \slo, \slo
+   adc      \shi, \shi
+   lsr      \slo
+   mul      \shi, cword
+   mov      \shi, r0
+   clr      r1
+.endm
+
+// Shift a 64-bit value in 2 word-registers 32 bits to the right
+.macro SHRSUM h0:req, h1:req, h2:req, h3:req, l0:req, l1:req, l2:req, l3:req
+    movw    \l0, \h0
+    movw    \l2, \h2
+    movw    \h0, \h2
+.endm
+
+
+///////////////////////////////////////////////////////////////////////////////
+///////////// OPTIMIZED PRIME-FIELD ADDITION (PARTIALLY UNROLLED) /////////////
+///////////////////////////////////////////////////////////////////////////////
 
 
 .global gfp_add_asm
 .func gfp_add_asm
 gfp_add_asm:
     
-    PUSH R28
-    PUSH R29
+    PROLOGUE
     
-    // Parameters: R, A, B
+    // initialize local variables
+    movw    XL, r24
+    movw    YL, r22
+    movw    ZL, r20
+    mov     stop, XL
+    subi    stop, -(LEN-4)
     
-    MOVW ZL, R24
-    MOVW XL, R22
-    MOVW YL, R20
-    LDI  LEN, 32        // LEN contains number of bytes of arrays A, B
-    
-    MOV  LOOP_STOP, XL
-    ADD  LOOP_STOP, LEN
-    CLC
+    // add most-significant words
+    CLRWORD SLO
+    MOVWORD SHI, SLO
+    LDYDISP MSW, (LEN-4)
+    LDZDISP OPW, (LEN-4)
+    ADDWORD MSW, OPW
+    adc     slo0, zero
+    MULHIXC slo0, msw3
     
 LOOP:
-    LD   A0, X+	
-    LD   B0, Y+
-    ADC  A0, B0
-    ST   Z+, A0
-    LD   A0, X+	
-    LD   B0, Y+
-    ADC  A0, B0
-    ST   Z+, A0
-    LD   A0, X+	
-    LD   B0, Y+
-    ADC  A0, B0
-    ST   Z+, A0
-    LD   A0, X+	
-    LD   B0, Y+
-    ADC  A0, B0
-    ST   Z+, A0
-    CPSE LOOP_STOP, XL
-    RJMP LOOP
+    LDYINCR OPW
+    ADDWORD SLO, OPW
+    adc     shi0, zero
+    LDZINCR OPW
+    ADDWORD SLO, OPW
+    adc     shi0, zero
+    STXINCR SLO
+    SHRSUM  SHI, SLO
+    cpse    stop, XL
+    rjmp    LOOP
     
-    // return carry
-    CLR  R24
-    ADC  R24, R24
-    CLR  R25
+    ADDWORD SLO, MSW
+    STXINCR SLO
     
-    POP  R29
-    POP  R28
-    
-    // CLR  R1
-    RET
+    EPILOGUE
+    ret
     
 .end func
