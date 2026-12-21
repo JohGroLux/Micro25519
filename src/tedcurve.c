@@ -167,7 +167,7 @@ void ted_double(PROPOINT *p, const ECDPARAM *m)
 /* and P are expected to be given in standard projective coordinates of the  */
 /* form (X,Y,Z).                                                             */
 /*****************************************************************************/
-
+/*
 void ted_add_pro(PROPOINT *r, const PROPOINT *p, const ECDPARAM *m)
 {
   Word *x1 = r->x, *y1 = r->y, *z1 = r->z;  
@@ -196,7 +196,7 @@ void ted_add_pro(PROPOINT *r, const PROPOINT *p, const ECDPARAM *m)
   gfp_mul(z1, x1, t3);          // z3 := x3*t3;
   gfp_mul(x1, t1, t2);          // x3 := t1*t2;
 }
-
+*/
 
 /*****************************************************************************/
 /* Conversion of a point P given in standard affine coordinates (x,y) into a */
@@ -315,16 +315,15 @@ void ted_mul_binary(PROPOINT *r, const Word *k, const AFFPOINT *p,
   Word tmp[3*LEN]; // temporary space for three gfp elements
   PROPOINT q = { 4, tmp, &tmp[LEN], &tmp[2*LEN], NULL, r->slack };
   
+  // initialize result R with neutral element
+  ted_set0_pro(r);
   // find position of first non-zero bit in k
   while ((GET_BIT(k, i) == 0) && (i >= 0)) i--;
-  if (i < 0) {  // k is 0
-    ted_set0_pro(r);
-    return;
-  }
+  if (i < 0) return;  // k is 0
   
-  // initialize Q with P
+  // initialize point Q with P
   ted_affine_extaff(&q, p, m);
-  // initialize R with Q
+  // initialize point R with Q
   ted_extaff_extpro(r, &q, m);
   
   // binary method for scalar multiplication
@@ -333,6 +332,46 @@ void ted_mul_binary(PROPOINT *r, const Word *k, const AFFPOINT *p,
     ki = GET_BIT(k, i);
     if (ki) ted_add(r, &q, m);
   }
+}
+
+
+/*****************************************************************************/
+/* Scalar multiplication R = k*P on a twisted Edwards curve carried out via  */
+/* the Montgomery ladder n the birationally-equivalent Montgomery curve. The */
+/* base point P is first mapped to the corresponding point on the Montgomery */
+/* and then converted to affine coordinates. After execution of the ladder,  */
+/* the (projective) Y-coordinate of the ladder-output is recovered and this  */
+/* point is then mapped to the twisted Edwards curve. The result R is given  */
+/* in projective coordinates of the form (X,Y,Z).                            */
+/*****************************************************************************/
+
+void ted_mul_ladder(PROPOINT *r, const Word *k, const AFFPOINT *p,
+                    const ECDPARAM *m)
+{
+  Word tmpq[4*LEN]; // temporary space for four gfp elements
+  PROPOINT q = { 4, tmpq, &tmpq[LEN], &tmpq[2*LEN], NULL, &tmpq[3*LEN] };
+  Word tmpt[3*LEN]; // temporary space for three gfp elements
+  PROPOINT t = { 3, tmpt, &tmpt[LEN], &tmpt[2*LEN] };
+  
+  // map P to Montgomery curve, in affine coordinates
+  ted_copy(&t, (const PROPOINT *) p, 2);
+  ted_to_mon(&t, &t, m);
+  mon_proj_affine(&t, &t, m);
+  
+  // perform Montgomery laddder, recover Y-coordinate
+  mon_mul_ladder(&q, k, t.x, m);
+  mon_recover_y(&q, &q, &t, m);
+
+  // map result point Q back to twisted Edwards curve
+  mon_to_ted(&q, &q, m);
+  
+  // perform projective-affine conversion (if needed)
+  if (r->dim == 2) ted_proj_affine(&q, &q, m);
+
+  // assign x and y-coordinate of point Q to output R
+  mpi_copy(r->x, q.x, LEN);
+  mpi_copy(r->y, q.y, LEN);
+  if (r->dim > 2) mpi_copy(r->z, q.z, LEN);
 }
 
 
@@ -546,11 +585,13 @@ int ted_mul_fixbase(AFFPOINT *r, const Word *k, const ECDPARAM *m)
 
 void ted_to_mon(PROPOINT *r, const PROPOINT *p, const ECDPARAM *m)
 {
-  Word tmp[2*LEN]; // temporary space for two gfp elements
-  Word *t1 = tmp, *t2 = &tmp[LEN], *t3 = r->slack;
+  Word tmp[3*LEN]; // temporary space for two gfp elements
+  Word *t1 = tmp, *t2 = &tmp[LEN], *t3 = &tmp[2*LEN];
   Word *xt = p->x, *yt = p->y, *zt = p->z;
   Word *xm = r->x, *ym = r->y, *zm = r->z;
   
+  assert((r->dim >= 3) && (p->dim >= 3));
+
   gfp_add(t1, zt, yt);
   gfp_sub(t2, zt, yt);
   gfp_mul(t3, zt, m->rma);
@@ -587,10 +628,12 @@ void ted_test25519(void)
   // k[LEN-1] |= ((Word) (1UL << (WSIZE - 2)));  // 0x40000000
   // k[0]     &= ((Word) -8L);                   // 0xFFFFFFF8
   
-  // fixed-base scalar multiplication (comb method)
-  ted_mul_fixbase(&r, k, &CURVE25519);
+  // fixed-base scalar multiplication (comb4b method)
+  // ted_mul_fixbase(&r, k, &CURVE25519);
   // fixed-base scalar mul as variable-base salar mul
   // ted_mul_varbase(&r, k, &g, &CURVE25519);
+  // Fixed-base scalar mul as MON ladder on MON curve
+  ted_mul_ladder((PROPOINT *) &r, k, &g, &CURVE25519);
   
   #ifdef M25519_DBG_PRINT
   ted_print((const PROPOINT *) &r, 2);

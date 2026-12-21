@@ -28,14 +28,18 @@
 /* function prototypes */
 /***********************/
 
+void ted_print(const PROPOINT *p, int num);
+void ted_set0_aff(AFFPOINT *p);
 void ted_copy(PROPOINT *r, const PROPOINT *p, int num);
 void ted_add(PROPOINT *p, const PROPOINT *q, const ECDPARAM *m);
 void ted_double(PROPOINT *p, const ECDPARAM *m);
+void ted_add_pro(PROPOINT *r, const PROPOINT *p, const ECDPARAM *m);
 int  ted_validate(const PROPOINT *p, const ECDPARAM *m);
 void ted_mul_binary(PROPOINT *r, const Word *k, const AFFPOINT *p, const ECDPARAM *m);
 void ted_mul_comb4b(PROPOINT *r, const Word *k, const ECDPARAM *m);
 void ted_to_mon(PROPOINT *r, const PROPOINT *p, const ECDPARAM *m);
 int  ted_proj_affine(PROPOINT *r, const PROPOINT *p, const ECDPARAM *m);
+void ted_aff_to_pro(PROPOINT *r, const AFFPOINT *p, const ECDPARAM *m);
 int  ted_mul_varbase(AFFPOINT *q, const Word *k, const AFFPOINT *p, const ECDPARAM *m);
 int  ted_mul_fixbase(AFFPOINT *r, const Word *k, const ECDPARAM *m);
 
